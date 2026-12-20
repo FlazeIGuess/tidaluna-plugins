@@ -13,7 +13,14 @@ export type ProviderConfig = {
 	enabled: boolean;
 };
 
-export type PersistedLibrary = { providerId: string; syncedAt: number; tracks: LibraryTrack[] };
+export type PersistedLibrary = {
+	/** Legacy (single-provider caches): the one provider all tracks came from. */
+	providerId?: string;
+	syncedAt: number;
+	/** Last successful sync per provider. */
+	syncedAtBy?: Record<string, number>;
+	tracks: LibraryTrack[];
+};
 
 type Persisted = {
 	deviceId: string; // stable id we present to the media server

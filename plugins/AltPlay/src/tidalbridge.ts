@@ -4,9 +4,9 @@ import { scoreCandidate } from "./normalize";
 import { trace } from "./trace";
 
 /**
- * Reverse lookup: does a Jellyfin library track also exist in TIDAL's catalog?
- * If yes, we let TIDAL play it natively - artist/album links, fullscreen, lyrics
- * and credits all work - while the hijack engine swaps only the AUDIO to Jellyfin.
+ * Reverse lookup: does a library track (Jellyfin, local file) also exist in TIDAL's
+ * catalog? If yes, we let TIDAL play it natively - artist/album links, fullscreen,
+ * lyrics and credits all work - while the hijack engine swaps only the AUDIO.
  */
 
 const MIN_CONFIDENCE = 0.65; // strict: wrong info is worse than the plain takeover
@@ -80,7 +80,7 @@ export function openTidalPage(pathname: string) {
 	void redux.actions["router/PUSH"]({ pathname, search: "", replace: false });
 }
 
-/** Play a TIDAL track natively; the hijack engine then swaps the audio to Jellyfin. */
+/** Play a TIDAL track natively; the hijack engine then swaps the audio to the library file. */
 export async function playTidalTrack(trackId: string) {
 	await redux.actions["content/FETCH_AND_PLAY_MEDIA_ITEM"]({
 		itemId: trackId,

@@ -1,6 +1,7 @@
 import type { LunaUnload } from "@luna/core";
 import { MediaItem, safeInterval } from "@luna/lib";
 import { clearMatchCache, findMatch, trackMetaFromTidalItem } from "./match";
+import { providerLabel } from "./streams";
 import { onLibrary } from "./library";
 import { jellyfishSvg } from "./icon";
 
@@ -39,12 +40,12 @@ function titleCell(row: HTMLElement): HTMLElement | null {
 	return row.querySelector<HTMLElement>('[data-test="table-row-title"]');
 }
 
-function addMark(row: HTMLElement) {
+function addMark(row: HTMLElement, providerId: string) {
 	const cell = titleCell(row);
 	if (!cell || cell.querySelector(`.${MARK_CLASS}`)) return;
 	const span = document.createElement("span");
 	span.className = MARK_CLASS;
-	span.title = "Available on Jellyfin (AltPlay)";
+	span.title = `Available in ${providerLabel(providerId)} (AltPlay)`;
 	span.innerHTML = jellyfishSvg(15);
 	Object.assign(span.style, {
 		display: "inline-flex",
@@ -72,8 +73,8 @@ async function processRow(row: HTMLElement, id: string, gen: number) {
 		const match = await findMatch(meta);
 		if (gen !== generation || !row.isConnected) return;
 		if (match) {
-			row.setAttribute(MATCH_ATTR, "1");
-			addMark(row);
+			row.setAttribute(MATCH_ATTR, match.providerId);
+			addMark(row, match.providerId);
 		} else {
 			row.removeAttribute(MATCH_ATTR);
 			removeMark(row);
@@ -90,7 +91,8 @@ function scan() {
 		const key = `${generation}:${id}`;
 		if (row.getAttribute(SCAN_ATTR) === key) {
 			// Already checked - just re-add the mark if another plugin re-rendered the cell.
-			if (row.getAttribute(MATCH_ATTR) === "1") addMark(row);
+			const matched = row.getAttribute(MATCH_ATTR);
+			if (matched) addMark(row, matched);
 			return;
 		}
 		row.setAttribute(SCAN_ATTR, key);

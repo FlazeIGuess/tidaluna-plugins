@@ -4,6 +4,8 @@ import { StyleTag } from "@luna/lib";
 import { trace, errSignal } from "./trace";
 import { registerProvider } from "./providers/registry";
 import { jellyfinProvider } from "./providers/jellyfin";
+import { applyLocalConfig, localProvider } from "./providers/local";
+import { stopLocal } from "./providers/local/local.native";
 import { initLibrary } from "./library";
 import { initEngine } from "./engine";
 import { initBadge } from "./badge";
@@ -27,8 +29,13 @@ new StyleTag(
 	`:root { --altplay-accent: #00a4dc; --altplay-gold: #ffcf5c; --altplay-lossless: #33d9e6; }`,
 );
 
-// Register the available playback sources. Jellyfin today; more later.
+// Register the available playback sources: Jellyfin and local music folders.
 registerProvider(jellyfinProvider);
+registerProvider(localProvider);
+
+// Local files: start the localhost file server before the first track gets matched.
+if (localProvider.isAuthenticated()) await applyLocalConfig();
+unloads.add(() => void stopLocal());
 
 // Local library index (row markers, fast matching, library page).
 initLibrary(unloads);

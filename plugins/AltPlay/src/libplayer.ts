@@ -7,7 +7,7 @@ import { clearBadge, showQuality } from "./badge";
 import { setSession } from "./session";
 import { bucketFor, TIER_COLOR } from "./format";
 import { probeStream } from "./providers/jellyfin/jellyfin.native"; // diagnostics only
-import { proxiedStreamUrl } from "./proxy.native";
+import { coverUrl, playableUrl, providerLabel, redactUrl as redact } from "./streams";
 import { findTidalTrackId, playTidalTrack } from "./tidalbridge";
 import { trace } from "./trace";
 
@@ -25,6 +25,8 @@ let audio: HTMLAudioElement | null = null;
 let active = false;
 let queue: LibraryTrack[] = [];
 let pos = -1;
+let failedInRow = 0; // consecutive tracks that would not play (offline drive, expired login, ...)
+const MAX_FAILED_IN_ROW = 3;
 
 // Overlaid chrome + saved footer state for restore.
 let playOverlay: HTMLDivElement | null = null;
@@ -80,9 +82,6 @@ function restoreText(el: HTMLElement | null, text: string) {
 	if (el && n && n.nodeType === Node.TEXT_NODE) n.nodeValue = text;
 }
 
-/** Stream URLs carry the api_key - never log it. */
-const redact = (url: string): string => url.replace(/api_key=[^&]+/, "api_key=***");
-
 const current = (): LibraryTrack | null => (pos >= 0 && pos < queue.length ? queue[pos] : null);
 export const isLibraryActive = (): boolean => active;
 export const currentLibraryItemId = (): string | null => (active ? (current()?.itemId ?? null) : null);
@@ -98,6 +97,7 @@ function ensureAudio(): HTMLAudioElement {
 			trace.log(`[lib-audio] ${ev}`, `t=${a.currentTime.toFixed(1)}s`, `ready=${a.readyState}`, `net=${a.networkState}`, `vol=${a.volume.toFixed(2)}`, `muted=${a.muted}`),
 		);
 	}
+	a.addEventListener("playing", () => (failedInRow = 0));
 	a.addEventListener("ended", () => {
 		trace.log("[lib-audio] ended -> next");
 		next(true);
@@ -105,16 +105,21 @@ function ensureAudio(): HTMLAudioElement {
 	a.addEventListener("error", () => {
 		const err = a.error;
 		trace.warn(`[lib-audio] ERROR code=${err?.code ?? "?"} (1=aborted 2=network 3=decode 4=src-not-supported)`, err?.message ?? "", `net=${a.networkState}`, `src=${redact(a.currentSrc || a.src)}`);
-		if (!active) return;
-		next(true);
+		if (active) skipFailed();
 	});
 	audio = a;
 	return a;
 }
 
-function streamUrlFor(t: LibraryTrack): string {
-	const synthetic: ProviderMatch = { providerId: t.providerId, itemId: t.itemId, title: t.title, streamUrl: "", confidence: 1 };
-	return getProvider(t.providerId)?.streamUrl?.(synthetic) ?? "";
+/** A track would not play: move on - but don't race through a whole unreachable library. */
+function skipFailed() {
+	if (++failedInRow >= MAX_FAILED_IN_ROW) {
+		trace.msg.warn(`AltPlay: ${failedInRow} tracks in a row could not be played - stopped. Is the source reachable?`);
+		failedInRow = 0;
+		stopLibraryPlayback();
+		return;
+	}
+	next(true);
 }
 
 function pauseTidal() {
@@ -239,7 +244,7 @@ function assertFooter() {
 	ensureBarOverlay();
 
 	setText(qs('#footerPlayer [data-test="footer-track-title"] span'), t.title);
-	setText(qs('#footerPlayer [data-test="footer-artist-name"]'), t.artists.join(", ") || t.albumArtist || "Jellyfin");
+	setText(qs('#footerPlayer [data-test="footer-artist-name"]'), t.artists.join(", ") || t.albumArtist || providerLabel(t.providerId));
 
 	// AltPlay-only song: TIDAL doesn't know it, so the underlying track/artist links
 	// would open the WRONG page - disable clicking (style-only, React-safe).
@@ -253,7 +258,7 @@ function assertFooter() {
 		});
 	}
 	const img = qs<HTMLImageElement>('#footerPlayer [data-test="current-media-imagery"] img');
-	const wantSrc = t.imageUrl ?? BLANK_IMG; // no cover -> blank, never the previous song's
+	const wantSrc = coverUrl(t, 160) ?? BLANK_IMG; // no cover -> blank, never the previous song's
 	if (img && !img.src.startsWith(wantSrc)) {
 		img.srcset = "";
 		img.sizes = "";
@@ -335,17 +340,14 @@ function restoreFooter() {
 
 // While a library track plays, the fullscreen "Now Playing" view still shows the
 // PAUSED TIDAL track: its artwork, artist info, similar tracks, credits and lyrics.
-// TIDAL doesn't know our song, so we swap the artwork for the Jellyfin cover and
+// TIDAL doesn't know our song, so we swap the artwork for the library cover and
 // hide everything track-metadata related. All of it is restored on stop.
 
 let npArtSaved: { src: string; srcset: string; sizes: string } | null = null;
 const npBgSaved = new Map<string, string>(); // theme background images we replaced
 
-/** High-res variant of the library track's cover (index URLs are 160x160 thumbs). */
-function bigCover(t: LibraryTrack): string | null {
-	if (!t.imageUrl) return null;
-	return t.imageUrl.replace(/fillWidth=\d+/, "fillWidth=1280").replace(/fillHeight=\d+/, "fillHeight=1280");
-}
+/** High-res variant of the library track's cover (list thumbnails are 160px). */
+const bigCover = (t: LibraryTrack): string | null => coverUrl(t, 1280);
 
 const NP_HIDE_SELECTORS = [
 	'#nowPlaying [data-test="toggle-similar-tracks"]',
@@ -358,7 +360,7 @@ function assertNowPlaying() {
 	const t = current();
 	if (!t) return;
 
-	// 1. Big artwork -> Jellyfin cover (blank when the track has none).
+	// 1. Big artwork -> library cover (blank when the track has none).
 	const cover = bigCover(t) ?? BLANK_IMG;
 	const art = qs<HTMLImageElement>('img[data-test="now-playing-artwork"]');
 	if (art) {
@@ -418,11 +420,9 @@ async function loadCurrent() {
 	const t = current();
 	const a = ensureAudio();
 	if (!t) return;
-	const direct = streamUrlFor(t);
-	if (!direct) {
-		trace.warn("[lib] no stream URL for", t.title, "- is the Jellyfin login still valid?");
-		return;
-	}
+	const match: ProviderMatch = { providerId: t.providerId, itemId: t.itemId, title: t.title, streamUrl: "", confidence: 1 };
+	match.streamUrl = getProvider(t.providerId)?.streamUrl?.(match) ?? "";
+	const direct = match.streamUrl;
 	const seq = ++loadSeq;
 
 	// Publish the session immediately so badge/overlay/page react on click.
@@ -430,7 +430,7 @@ async function loadCurrent() {
 		trackId: `lib:${t.itemId}`,
 		title: t.title,
 		artist: t.artists.join(", ") || t.albumArtist,
-		match: { providerId: t.providerId, itemId: t.itemId, title: t.title, streamUrl: direct, confidence: 1 },
+		match,
 		quality: t.quality,
 		hijacked: true,
 		libraryMode: true,
@@ -438,17 +438,15 @@ async function loadCurrent() {
 	if (t.quality) showQuality(t.quality);
 	assertFooter();
 
-	// Stream through the native localhost proxy - the renderer's own requests to
-	// the media server can stall indefinitely (see proxy.native.ts).
-	let url = direct;
-	try {
-		url = await proxiedStreamUrl(direct);
-	} catch (e) {
-		trace.warn("[lib] proxy setup failed, falling back to direct URL:", String(e));
-	}
+	const url = await playableUrl(match);
 	if (seq !== loadSeq || !active) return; // a newer track superseded us
+	if (!url) {
+		trace.warn("[lib] no stream URL for", `"${t.title}"`, `- is ${providerLabel(t.providerId)} still set up?`);
+		skipFailed();
+		return;
+	}
 
-	trace.log("[lib] load", `"${t.title}"`, `item=${t.itemId}`, url.startsWith("http://127.") ? `via local proxy (${url})` : "DIRECT", redact(direct));
+	trace.log("[lib] load", `"${t.title}"`, `item=${t.itemId}`, redact(url));
 	a.pause();
 	a.src = url;
 	a.load();
@@ -490,8 +488,8 @@ async function loadCurrent() {
 				);
 			})
 			.catch((e) => trace.warn("[lib] renderer probe (proxy) FAILED:", String(e)));
-		// Probe 2: native fetch straight to the media server.
-		void probeStream(direct).then((p) => trace.warn("[lib] native probe (direct):", `ok=${p.ok}`, `status=${p.status}`, `type=${p.type}`, p.note));
+		// Probe 2: native fetch straight to the media server (not for local files).
+		if (direct && direct !== url) void probeStream(direct).then((p) => trace.warn("[lib] native probe (direct):", `ok=${p.ok}`, `status=${p.status}`, `type=${p.type}`, p.note));
 	}, 4000);
 	// Second snapshot much later: distinguishes "dead" from "just very slow".
 	setTimeout(() => snapshot("after 15s (still nothing - request looks dead, not slow)"), 15_000);
@@ -505,7 +503,7 @@ export function playFromLibrary(list: readonly LibraryTrack[], index: number) {
 // ------------------------------------------------------------ native TIDAL mode
 // If the library track also exists on TIDAL, TIDAL plays it natively (real artist/
 // album links, fullscreen, lyrics, credits) and the hijack engine swaps only the
-// audio to Jellyfin. The library queue stays alive across both modes.
+// audio to the library file. The library queue stays alive across both modes.
 
 let natQueue: LibraryTrack[] = [];
 let natPos = -1;
@@ -530,7 +528,7 @@ async function startAt(list: LibraryTrack[], index: number) {
 		natPos = index;
 		natExpectedId = tidalId;
 		natStarted = false;
-		trace.msg.log(`Playing "${t.title}" via TIDAL (audio from Jellyfin)`);
+		trace.msg.log(`Playing "${t.title}" via TIDAL (audio from ${providerLabel(t.providerId)})`);
 		try {
 			await playTidalTrack(tidalId);
 		} catch (e) {

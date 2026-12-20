@@ -1,7 +1,8 @@
 import type { LunaUnload } from "@luna/core";
 import { safeInterval } from "@luna/lib";
 import type { LibraryTrack } from "./providers/types";
-import { isSyncing, libraryCount, librarySyncedAt, libraryTracks, onLibrary, syncLibrary } from "./library";
+import { isSyncing, libraryCount, libraryCounts, librarySyncedAt, libraryTracks, onLibrary, syncLibrary } from "./library";
+import { coverUrl, providerLabel } from "./streams";
 import { currentLibraryItemId, playFromLibrary } from "./libplayer";
 import { onSession } from "./session";
 import { bucketFor, TIER_COLOR } from "./format";
@@ -239,11 +240,15 @@ function ensureRoot(): HTMLDivElement {
 
 function updateStatus() {
 	if (!statusEl) return;
-	if (isSyncing()) statusEl.textContent = "Jellyfin · syncing…";
-	else if (!libraryCount()) statusEl.textContent = "Jellyfin · no tracks indexed - connect in Settings";
+	// e.g. "Jellyfin 1200 + Local files 340 Titel"
+	const sources = Object.entries(libraryCounts())
+		.map(([id, n]) => `${providerLabel(id)} ${n}`)
+		.join(" + ");
+	if (isSyncing()) statusEl.textContent = `${sources ? `${sources} · ` : ""}syncing…`;
+	else if (!libraryCount()) statusEl.textContent = "No tracks indexed - connect Jellyfin or add local folders in Settings";
 	else {
 		const mins = Math.round((Date.now() - librarySyncedAt()) / 60_000);
-		statusEl.textContent = `Jellyfin · ${libraryCount()} Titel · synced ${mins <= 1 ? "just now" : `${mins} min ago`}`;
+		statusEl.textContent = `${sources} Titel · synced ${mins <= 1 ? "just now" : `${mins} min ago`}`;
 	}
 }
 
@@ -385,11 +390,12 @@ function row(t: LibraryTrack, i: number): HTMLDivElement {
 
 	const cover = document.createElement("div");
 	Object.assign(cover.style, { width: "42px", height: "42px", borderRadius: "4px", overflow: "hidden", background: "rgba(255,255,255,0.06)" });
-	if (t.imageUrl) {
+	const art = coverUrl(t, 160);
+	if (art) {
 		const img = document.createElement("img");
 		img.loading = "lazy";
 		img.decoding = "async";
-		img.src = t.imageUrl;
+		img.src = art;
 		Object.assign(img.style, { width: "100%", height: "100%", objectFit: "cover" });
 		cover.appendChild(img);
 	}
@@ -467,7 +473,9 @@ function renderList() {
 	for (let i = 0; i < n; i++) frag.appendChild(row(filtered[i], i));
 	if (!filtered.length) {
 		const empty = document.createElement("div");
-		empty.textContent = libraryCount() ? "Keine Treffer." : "Library ist leer - Jellyfin in den Settings verbinden, dann Sync.";
+		empty.textContent = libraryCount()
+			? "Keine Treffer."
+			: "Library ist leer - in den Settings Jellyfin verbinden oder lokale Ordner hinzufügen, dann Sync.";
 		Object.assign(empty.style, { color: MUTED, padding: "24px 12px" });
 		frag.appendChild(empty);
 	}

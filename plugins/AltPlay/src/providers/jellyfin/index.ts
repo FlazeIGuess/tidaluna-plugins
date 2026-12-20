@@ -49,7 +49,7 @@ function streamUrl(cfg: ProviderConfig, itemId: string): string {
 	return `${cfg.serverUrl}/Audio/${itemId}/stream?static=true&api_key=${encodeURIComponent(cfg.token)}`;
 }
 
-export const jellyfinProvider: SourceProvider = {
+export const jellyfinProvider = {
 	id: ID,
 	label: "Jellyfin",
 
@@ -138,4 +138,10 @@ export const jellyfinProvider: SourceProvider = {
 		}));
 		return { items, total: page.total };
 	},
-};
+
+	/** Index thumbnails are 160px: ask Jellyfin for the size we need. */
+	coverUrl(t: LibraryTrack, size: number): string | null {
+		const s = String(Math.round(size));
+		return t.imageUrl?.replace(/fillWidth=\d+/, `fillWidth=${s}`).replace(/fillHeight=\d+/, `fillHeight=${s}`) ?? null;
+	},
+} satisfies SourceProvider;

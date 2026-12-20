@@ -1,7 +1,7 @@
 {
 	"name": "@flazeiguess/altplay",
-	"version": "0.1.0-beta",
-	"description": "[BETA] Play tracks from your own media servers (Jellyfin, ...) instead of TIDAL when available. Early beta - expect rough edges.",
+	"version": "0.2.0-beta",
+	"description": "[BETA] Play tracks from your own library (Jellyfin or local folders) instead of TIDAL when available, up to hi-res lossless. Early beta - expect rough edges.",
 	"image": "https://raw.githubusercontent.com/FlazeIGuess/tidaluna-plugins/master/assets/altplay/library.png",
 	"author": {
 		"name": "Flaze",
@@ -9,5 +9,8 @@
 	},
 	"main": "./src/index.ts",
 	"type": "module",
-	"tags": ["jellyfin", "playback", "selfhosted", "sync", "beta"]
+	"tags": ["jellyfin", "local-files", "hi-res", "playback", "selfhosted", "sync", "beta"],
+	"dependencies": {
+		"music-metadata": "^13.6.2"
+	}
 }

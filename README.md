@@ -37,16 +37,18 @@ adapted and extended for TIDAL.
 > occasional glitch after TIDAL updates. See [its README](plugins/AltPlay/README.md) for
 > the full beta notice and known limitations.
 
-Play tracks from **your own media servers** (Jellyfin today, more planned) instead of
-TIDAL whenever a matching file exists in your library. Higher-quality rips, versions TIDAL
-removed, or songs that were never on TIDAL - AltPlay finds them in your library and plays
-them while TIDAL's UI keeps working.
+Play tracks from **your own music library** - a Jellyfin server or **local folders on your
+computer** - instead of TIDAL whenever a matching file exists, up to hi-res lossless.
+Higher-quality rips, versions TIDAL removed, or songs that were never on TIDAL - AltPlay
+finds them in your library and plays them while TIDAL's UI keeps working.
 
 ![The AltPlay library page](assets/altplay/library.png)
 
 - Automatic, quality-aware replacement with TIDAL kept in sync.
-- Native mode for songs that exist on both TIDAL and your server (real artist/album pages,
-  full-screen, lyrics, credits - only the audio comes from Jellyfin).
+- Local files: FLAC, WAV, AIFF, MP3, AAC and Ogg play directly; ALAC, DSD, WavPack and APE
+  via ffmpeg. Hi-res files are delivered unaltered (e.g. 24-bit/192kHz).
+- Native mode for songs that exist on both TIDAL and your library (real artist/album pages,
+  full-screen, lyrics, credits - only the audio comes from your file).
 - A dedicated, TIDAL-styled library page, track-list markers, search integration and
   Jellyfin Quick Connect sign-in.
 

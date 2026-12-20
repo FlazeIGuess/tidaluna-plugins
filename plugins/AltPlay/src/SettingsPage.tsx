@@ -1,9 +1,48 @@
 import React from "react";
 import { LunaSettings, LunaTextSetting, LunaButtonSetting, LunaSwitchSetting } from "@luna/ui";
 import { finishQuickConnect, jellyfinProvider, pollQuickConnect, startQuickConnect } from "./providers/jellyfin";
+import { applyLocalConfig, LOCAL_ID, localStatus, type LocalStatus, parseFolders, pickFolders, scanProgress } from "./providers/local";
 import { getProviderConfig } from "./store";
 import { settings } from "./settings";
-import { isSyncing, libraryCount, syncLibrary } from "./library";
+import { isSyncing, libraryCount, libraryCounts, syncLibrary } from "./library";
+
+const Section = ({ children }: { children: React.ReactNode }) => (
+	<div
+		style={{
+			margin: "20px 0 4px",
+			fontSize: "12px",
+			fontWeight: 700,
+			letterSpacing: "0.08em",
+			textTransform: "uppercase",
+			color: "rgba(255,255,255,0.6)",
+		}}
+	>
+		{children}
+	</div>
+);
+
+const NEEDS_FFMPEG = "ALAC, DSD, WavPack and APE";
+
+function ffmpegDesc(s: LocalStatus): string {
+	if (s.ffmpeg.path) return `Found: ${s.ffmpeg.version ?? "ffmpeg"} (${s.ffmpeg.path}). Used to decode ${NEEDS_FFMPEG} losslessly.`;
+	if (!s.ffmpeg.checked)
+		return `Only needed for ${NEEDS_FFMPEG}; FLAC, WAV, AIFF, MP3, AAC and Ogg play without it. Looked for automatically once such files are found. Leave empty to auto-detect, or enter the path to ffmpeg.`;
+	return `Not found, so ${NEEDS_FFMPEG} files are skipped. Install ffmpeg or enter its path, then Save & scan.`;
+}
+
+function localSummary(s: LocalStatus): string {
+	const count = libraryCounts()[LOCAL_ID] ?? 0;
+	if (!s.folders.length) return "Add a folder to play your own files, up to hi-res (24-bit/192kHz and beyond).";
+	const r = s.lastScan;
+	if (!r) return `${count} tracks indexed from ${s.folders.length} folder${s.folders.length === 1 ? "" : "s"}.`;
+	const parts = [`${count} tracks indexed (${r.files} files, ${(r.tookMs / 1000).toFixed(1)} s)`];
+	if (r.skippedNeedsFfmpeg) parts.push(`${r.skippedNeedsFfmpeg} skipped: need ffmpeg`);
+	if (r.skippedNoLength) parts.push(`${r.skippedNoLength} skipped: no length info`);
+	if (r.failed) parts.push(`${r.failed} unreadable`);
+	if (r.missingRoots.length) parts.push(`not reachable: ${r.missingRoots.join(", ")}`);
+	if (r.truncated) parts.push("stopped at 250,000 files");
+	return parts.join(" · ");
+}
 
 export const Settings = () => {
 	const cfg = getProviderConfig("jellyfin");
@@ -19,6 +58,47 @@ export const Settings = () => {
 
 	const [qcCode, setQcCode] = React.useState<string | null>(null);
 	const qcTimer = React.useRef<ReturnType<typeof setInterval> | null>(null);
+
+	// --- local files
+	const [folders, setFolders] = React.useState(settings.localFolders);
+	const [ffmpegPath, setFfmpegPath] = React.useState(settings.ffmpegPath);
+	const [local, setLocal] = React.useState<LocalStatus>(localStatus());
+	const [scanText, setScanText] = React.useState<string | null>(null);
+	const scanTimer = React.useRef<ReturnType<typeof setInterval> | null>(null);
+	const stopScanTimer = () => {
+		if (scanTimer.current) clearInterval(scanTimer.current);
+		scanTimer.current = null;
+	};
+	React.useEffect(() => stopScanTimer, []);
+
+	/** Save folders + ffmpeg setting, apply them natively and rescan the local library. */
+	const scanLocalNow = async (folderText = folders) => {
+		if (scanTimer.current) return;
+		settings.localFolders = folderText;
+		settings.ffmpegPath = ffmpegPath;
+		setScanText("Preparing…");
+		await applyLocalConfig(true);
+		setLocal(localStatus());
+		scanTimer.current = setInterval(async () => {
+			const p = await scanProgress().catch(() => null);
+			if (p?.running) setScanText(p.found ? `Scanning… ${p.done} / ${p.found} files` : "Looking for files…");
+		}, 500);
+		try {
+			await syncLibrary(true, [LOCAL_ID]); // also drops local tracks when no folder is left
+		} finally {
+			stopScanTimer();
+			setScanText(null);
+			setLocal(localStatus());
+		}
+	};
+
+	const addFolders = async () => {
+		const picked = await pickFolders();
+		if (!picked.length) return;
+		const next = parseFolders([folders, ...picked].join("\n")).join("\n");
+		setFolders(next);
+		await scanLocalNow(next);
+	};
 
 	const stopQuickConnect = () => {
 		if (qcTimer.current) {
@@ -107,17 +187,18 @@ export const Settings = () => {
 				to play music, and report anything that misbehaves.
 			</div>
 			<LunaSwitchSetting
-				title="Automatically play from Jellyfin"
-				desc="When a strict match is found, play the track from Jellyfin instead of TIDAL."
+				title="Automatically play from your library"
+				desc="When a strict match is found in Jellyfin or your local folders, play your file instead of TIDAL's stream."
 				checked={autoPlay}
 				onChange={(_: unknown, c: boolean) => setAutoPlay((settings.autoPlay = c))}
 			/>
 			<LunaSwitchSetting
 				title="Only replace when better quality"
-				desc="Replace TIDAL's audio only if the Jellyfin file is in a higher tier (lossy < lossless < hi-res) than what TIDAL streams. A per-song 'on' override still forces AltPlay."
+				desc="Replace TIDAL's audio only if your file is in a higher tier (lossy < lossless < hi-res) than what TIDAL streams. A per-song 'on' override still forces AltPlay."
 				checked={onlyBetter}
 				onChange={(_: unknown, c: boolean) => setOnlyBetter((settings.onlyBetterQuality = c))}
 			/>
+			<Section>Jellyfin</Section>
 			<LunaTextSetting
 				title="Jellyfin server URL"
 				desc="e.g. http://192.168.1.10:8096"
@@ -144,6 +225,33 @@ export const Settings = () => {
 			<LunaButtonSetting title="Sign out" desc="Clear the stored Jellyfin login." onClick={disconnect}>
 				Disconnect
 			</LunaButtonSetting>
+			<Section>Local files</Section>
+			<LunaTextSetting
+				title="Music folders"
+				desc="One folder per line, subfolders included. FLAC, WAV, AIFF, MP3, AAC and Ogg play directly; hi-res files keep their full bit depth and sample rate."
+				multiline
+				minRows={2}
+				maxRows={8}
+				sx={{ marginTop: 0.25 }}
+				value={folders}
+				onChange={(e: any) => setFolders(e.target.value)}
+				onBlur={() => (settings.localFolders = folders)}
+			/>
+			<LunaButtonSetting title="Add folder" desc="Pick one or more folders with the system dialog, then scan them." disabled={!!scanText} onClick={() => void addFolders()}>
+				Add folder…
+			</LunaButtonSetting>
+			<LunaTextSetting
+				title="ffmpeg (optional)"
+				desc={ffmpegDesc(local)}
+				value={ffmpegPath}
+				placeholder="auto-detect"
+				onChange={(e: any) => setFfmpegPath(e.target.value)}
+				onBlur={() => (settings.ffmpegPath = ffmpegPath)}
+			/>
+			<LunaButtonSetting title="Local library" desc={scanText ?? localSummary(local)} disabled={!!scanText} onClick={() => void scanLocalNow()}>
+				{scanText ? "Scanning…" : "Save & scan"}
+			</LunaButtonSetting>
+			<Section>Library</Section>
 			<LunaButtonSetting
 				title="Library index"
 				desc={`${libraryCount()} tracks indexed. Used for track-list markers, instant matching and the AltPlay library page.`}
