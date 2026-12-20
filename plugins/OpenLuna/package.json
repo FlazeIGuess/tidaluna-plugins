@@ -1,0 +1,12 @@
+{
+	"name": "@flazeiguess/openluna",
+	"version": "0.1.0-beta",
+	"description": "[BETA] OpenLuna Theme Studio for TidaLuna: theme library with CSS auto-adapter, appearance controls, floating editor dock with a visual element inspector, custom UI blocks and an AI theme designer.",
+	"author": {
+		"name": "Flaze",
+		"url": "https://github.com/FlazeIGuess"
+	},
+	"main": "./src/index.tsx",
+	"type": "module",
+	"tags": ["theme", "appearance", "css", "studio", "ai", "customization", "beta"]
+}

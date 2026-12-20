@@ -54,6 +54,22 @@ finds them in your library and plays them while TIDAL's UI keeps working.
 
 Full details: **[plugins/AltPlay/README.md](plugins/AltPlay/README.md)**.
 
+### OpenLuna - **BETA**
+
+The Theme Studio of the [OpenLuna](https://github.com/FlazeIGuess/TidaLuna) client as a
+plugin for stock TidaLuna: design TIDAL visually without switching clients.
+
+- Turns Luna Settings' Themes tab into a **Themer** tab with **Themes** and **Custom Design**.
+- A theme library with presets, layering, export and a CSS auto-adapter that turns
+  community themes (Neptune, Spicetify, Catppuccin) into themes for the current client.
+- Appearance controls for colors, glass, radius, fonts, density, cover art and layout.
+- A floating editor dock (`Ctrl+Shift+E`) with a visual element inspector and custom UI
+  blocks.
+- An AI theme designer for OpenAI-compatible APIs, Claude, Gemini and local models, with API
+  keys encrypted in the main process.
+
+Full details: **[plugins/OpenLuna/README.md](plugins/OpenLuna/README.md)**.
+
 ## Installation
 
 1. Install [TidaLuna](https://github.com/Inrixia/TidaLuna).
@@ -62,7 +78,7 @@ Full details: **[plugins/AltPlay/README.md](plugins/AltPlay/README.md)**.
    ```
    https://github.com/FlazeIGuess/tidaluna-plugins/releases/download/latest/store.json
    ```
-4. Install the plugins you want. **AltPlay is marked [BETA]** in the store.
+4. Install the plugins you want. **AltPlay and OpenLuna are marked [BETA]** in the store.
 
 ## Development
 
@@ -74,11 +90,13 @@ pnpm run watch
 ```
 
 `pnpm run watch` builds with hot reload and serves a DEV store on `http://localhost:3000`,
-which appears under **Plugin Store** in Luna Settings while developing.
+which appears under **Plugin Store** in Luna Settings while developing. `pnpm test` runs
+the unit tests.
 
 ## Credits
 
 - Star Ratings is inspired by [brimell/spicetify-star-ratings](https://github.com/brimell/spicetify-star-ratings).
+- OpenLuna is a port of the Theme Studio from the [OpenLuna](https://github.com/FlazeIGuess/TidaLuna) client.
 - Built on [TidaLuna](https://github.com/Inrixia/TidaLuna) by Inrixia.
 
 ## License

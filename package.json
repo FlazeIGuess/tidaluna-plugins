@@ -1,24 +1,27 @@
 {
 	"name": "Flaze's TidaLuna Plugins",
-	"description": "Playback and quality-of-life plugins for the TIDAL desktop app",
+	"description": "Playback, theming and quality-of-life plugins for the TIDAL desktop app",
 	"showDownloads": true,
 	"type": "module",
 	"scripts": {
 		"watch": "concurrently \"pnpm:build --watch\" pnpm:serve",
 		"build": "rimraf ./dist && tsx esbuild.config.ts",
-		"serve": "http-server ./dist -p 3000 -s --cors -c-1"
+		"serve": "http-server ./dist -p 3000 -s --cors -c-1",
+		"test": "vitest run"
 	},
 	"devDependencies": {
 		"@types/node": "^25.0.9",
 		"@types/react": "^19.2.8",
 		"@types/react-dom": "^19.2.3",
 		"concurrently": "^9.2.1",
+		"happy-dom": "21.0.4",
 		"http-server": "^14.1.1",
 		"luna": "github:Inrixia/TidaLuna",
 		"oby": "^15.1.2",
 		"rimraf": "^6.1.2",
 		"tsx": "^4.21.0",
-		"typescript": "^5.9.3"
+		"typescript": "^5.9.3",
+		"vitest": "5.1.1"
 	},
 	"volta": {
 		"node": "24.18.0",
