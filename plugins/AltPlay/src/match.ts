@@ -38,7 +38,8 @@ export async function findMatch(track: TrackMeta): Promise<ProviderMatch | null>
 			confidence: hit.confidence,
 		};
 		const url = p?.streamUrl?.(synthetic) ?? "";
-		if (url) result = { ...synthetic, streamUrl: url };
+		// Providers with playUrl (local files) resolve their URL right before playback.
+		if (url || p?.playUrl) result = { ...synthetic, streamUrl: url };
 	} else if (!hasLibrary()) {
 		// Index not synced yet - fall back to per-song server search.
 		for (const p of activeProviders()) {

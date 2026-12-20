@@ -2,13 +2,14 @@ import type { LunaUnload } from "@luna/core";
 import { safeInterval } from "@luna/lib";
 import type { LibraryTrack } from "./providers/types";
 import { libraryTracks } from "./library";
+import { coverUrl, providerLabel } from "./streams";
 import { playFromLibrary } from "./libplayer";
 import { norm } from "./normalize";
 import { jellyfishSvg } from "./icon";
 
 /**
  * Adds an "AltPlay" section to TIDAL's search suggestions dropdown that live-searches
- * the local Jellyfin library index. Clicking a result plays it like a library-page row
+ * the local AltPlay library index (Jellyfin + local files). Clicking a result plays it like a library-page row
  * (TIDAL-native when the song exists there, footer takeover otherwise).
  */
 
@@ -65,7 +66,7 @@ function row(t: LibraryTrack, i: number, results: LibraryTrack[]): HTMLDivElemen
 
 	const img = document.createElement("img");
 	Object.assign(img.style, { width: "40px", height: "40px", borderRadius: "4px", objectFit: "cover", background: "rgba(255,255,255,0.06)", flexShrink: "0" });
-	img.src = t.imageUrl ?? BLANK_IMG;
+	img.src = coverUrl(t, 160) ?? BLANK_IMG;
 	img.loading = "lazy";
 
 	const text = document.createElement("div");
@@ -75,7 +76,7 @@ function row(t: LibraryTrack, i: number, results: LibraryTrack[]): HTMLDivElemen
 	title.textContent = t.title;
 	const sub = document.createElement("div");
 	Object.assign(sub.style, { color: "rgba(255,255,255,0.55)", fontSize: "12px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" });
-	sub.textContent = `AltPlay · ${t.artists.join(", ") || t.albumArtist || "Jellyfin"}`;
+	sub.textContent = `AltPlay · ${t.artists.join(", ") || t.albumArtist || providerLabel(t.providerId)}`;
 	text.append(title, sub);
 
 	d.append(img, text);

@@ -5,7 +5,7 @@ import type { ProviderMatch, StreamQuality } from "./providers/types";
 import { getProvider } from "./providers/registry";
 import { clearBadge, reassertBadge, showQuality } from "./badge";
 import { bucketFor } from "./format";
-import { proxiedStreamUrl } from "./proxy.native";
+import { playableUrl } from "./streams";
 import { getSession, setSession } from "./session";
 import { settings } from "./settings";
 import { getTrackOverride, setTrackOverride } from "./store";
@@ -47,8 +47,8 @@ function computeTidalTier(tidalItem: any): 0 | 1 | 2 {
 	return 0;
 }
 
-/** Jellyfin side: reuse the badge's bucket logic (lossy / lossless / hi-res). */
-function jfTier(q: StreamQuality | null): 0 | 1 | 2 {
+/** Provider side (Jellyfin, local file): reuse the badge's bucket logic (lossy / lossless / hi-res). */
+function providerTier(q: StreamQuality | null): 0 | 1 | 2 {
 	if (!q) return 0;
 	const b = bucketFor(q);
 	return b === "max" ? 2 : b === "high" ? 1 : 0;
@@ -84,7 +84,7 @@ export const isSongEffective = (trackId: string): boolean => hijackWanted(trackI
 function hijackWanted(id: string): boolean {
 	const { match, quality } = getSession();
 	if (!match || !isSongEnabled(id)) return false;
-	if (settings.onlyBetterQuality && getTrackOverride(id) !== true && jfTier(quality) <= currentTidalTier) return false;
+	if (settings.onlyBetterQuality && getTrackOverride(id) !== true && providerTier(quality) <= currentTidalTier) return false;
 	return true;
 }
 
@@ -105,15 +105,12 @@ async function startHijack(id: string, match: ProviderMatch, attempt = 0) {
 		}, HIJACK_RETRY_MS);
 		return;
 	}
-	// Stream through the native localhost proxy - the renderer's own requests to
-	// the media server can stall indefinitely (see proxy.native.ts).
-	let url = match.streamUrl;
-	try {
-		url = await proxiedStreamUrl(match.streamUrl);
-	} catch (e) {
-		trace.warn("Proxy setup failed, falling back to direct URL:", String(e));
-	}
+	const url = await playableUrl(match);
 	if (currentTrackId !== id || hijackedTrackId === id) return; // track changed while awaiting
+	if (!url) {
+		trace.warn(`Hijack: no playable URL from ${match.providerId} - keeping TIDAL audio`);
+		return;
+	}
 
 	tidalEl = el;
 	el.muted = true;
@@ -128,7 +125,7 @@ async function startHijack(id: string, match: ProviderMatch, attempt = 0) {
 	// AbortError just means a newer load interrupted this play() - not a real failure.
 	if (!el.paused) a.play().catch((e) => e?.name !== "AbortError" && trace.warn("provider play() failed", String(e)));
 	hijackedTrackId = id;
-	trace.msg.log(`Playing from ${match.providerId}`);
+	trace.msg.log(`Playing from ${getProvider(match.providerId)?.label ?? match.providerId}`);
 	// Update badge/session here too, so hijacks that engaged via retry surface correctly.
 	const { quality } = getSession();
 	if (quality) showQuality(quality);
@@ -202,7 +199,7 @@ function reevaluate() {
 
 	// Explain when the quality gate (not the user) blocked the replacement.
 	if (match && !enabled && isSongEnabled(id) && settings.onlyBetterQuality)
-		trace.log(`[quality-gate] keeping TIDAL audio (TIDAL tier ${currentTidalTier} >= Jellyfin tier ${jfTier(quality)})`);
+		trace.log(`[quality-gate] keeping TIDAL audio (TIDAL tier ${currentTidalTier} >= ${match.providerId} tier ${providerTier(quality)})`);
 
 	if (match && enabled) {
 		void startHijack(id, match).then(() => {
