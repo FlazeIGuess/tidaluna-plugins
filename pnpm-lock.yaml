@@ -42,8 +42,8 @@ importers:
   plugins/AltPlay:
     dependencies:
       music-metadata:
-        specifier: ^13.6.2
-        version: 13.6.2
+        specifier: ^13.6.1
+        version: 13.6.1
 
   plugins/StarRatings: {}
 
@@ -662,8 +662,8 @@ packages:
   ms@2.1.3:
     resolution: {integrity: sha512-6FlzubTLZG3J2a/NVCAleEhjzq5oxgHyaCU9yYXvcLsvoVaHJq/s5xXI6/XXP6tz7R9xAOtHnSO/tXtF3WRTlA==}
 
-  music-metadata@13.6.2:
-    resolution: {integrity: sha512-IanAmEwy4eH8N4mCoyQgUM32HQjJ8x0sA1jtIvyTE3s4sDEi7CNZ/e05yE+61Zfi9ntNDDt7eNamL1Ahu3VzgQ==}
+  music-metadata@13.6.1:
+    resolution: {integrity: sha512-Pg35KiC17n1GftpoG90+nNnrADYL61EaabYcg+RFzRzazAnbbkq8Evk0NcDSML/AhUea85VCCOr1ABmzjmOehQ==}
     engines: {node: '>=20'}
 
   no-case@3.0.4:
@@ -1343,7 +1343,7 @@ snapshots:
 
   ms@2.1.3: {}
 
-  music-metadata@13.6.2:
+  music-metadata@13.6.1:
     dependencies:
       '@borewit/text-codec': 0.2.3
       '@tokenizer/token': 1.0.0

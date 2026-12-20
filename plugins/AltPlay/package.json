@@ -11,6 +11,6 @@
 	"type": "module",
 	"tags": ["jellyfin", "local-files", "hi-res", "playback", "selfhosted", "sync", "beta"],
 	"dependencies": {
-		"music-metadata": "^13.6.2"
+		"music-metadata": "^13.6.1"
 	}
 }
