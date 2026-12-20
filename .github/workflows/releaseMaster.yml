@@ -2,6 +2,9 @@ name: "[master] Release"
 
 on:
  push:
+  # Side branches must not overwrite the store's `latest` release
+  branches:
+   - master
   paths-ignore:
    - "**/*.md"
    - ".vscode/**"
